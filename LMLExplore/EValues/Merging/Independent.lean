@@ -35,7 +35,14 @@ A precise merging function for independent e-values is admissible [VW21, Proposi
 product of laws with expectation `1` charges every point with finite coordinates. As for
 e-merging functions, admissibility is admissibility among the e-variables of the merging null of
 the product laws, whose quasi-sure filter is the principal filter of the points with finite
-coordinates. The product of the e-values, the U-statistics `uStatistic n` of order
+coordinates; an e-merging function that is admissible in this sense is an admissible e-merging
+function. A function nondecreasing at finite arguments is a merging function for independent
+e-values as soon as its integral is at most `1` under the products of laws with expectation
+exactly `1`, and a precise one when that integral is `1`, which with the previous facts gives
+[VW21, Proposition 4.1]: a function nondecreasing at finite arguments whose integral is `1` under
+the products of laws (respectively, under all the joint laws) with expectations `1` is an
+admissible merging function for independent e-values (respectively, an admissible e-merging
+function). The product of the e-values, the U-statistics `uStatistic n` of order
 `n ≤ card ι`, which average the products of `n` of the e-values, and their mixtures are precise,
 hence admissible [VW21, Section 4].
 
@@ -75,6 +82,17 @@ function [VW24, Section 7]; the negative answers are in
   `ProbabilityTheory.IsAdmissibleIEMerging.eq_of_le`: admissibility reads at finite arguments.
 * `ProbabilityTheory.IsPreciseIEMerging.isAdmissibleIEMerging`: precise merging functions for
   independent e-values are admissible [VW21, Proposition 4.1].
+* `ProbabilityTheory.IsAdmissibleIEMerging.isAdmissibleEMerging`: an e-merging function that is
+  admissible among the merging functions for independent e-values is an admissible e-merging
+  function.
+* `ProbabilityTheory.isIEMerging_of_monotone_of_lintegral_pi_le_one`,
+  `ProbabilityTheory.isPreciseIEMerging_of_monotone_of_lintegral_pi_eq_one`: a measurable function,
+  nondecreasing at finite arguments, with integral at most `1` (respectively `1`) under the
+  products of laws with expectation `1` is a (precise) merging function for independent e-values
+  [VW21, proof of Proposition 4.1].
+* `ProbabilityTheory.isAdmissibleEMerging_of_monotone_of_lintegral_eq_one`: a measurable function,
+  nondecreasing at finite arguments, with integral `1` under every law whose coordinates have
+  expectation `1` is an admissible e-merging function [VW21, Proposition 4.1].
 * `ProbabilityTheory.isIEMerging_tsum_mul`, `ProbabilityTheory.isPreciseIEMerging_tsum_mul`:
   countable mixtures of (precise) merging functions for independent e-values are (precise) merging
   functions for independent e-values; `ProbabilityTheory.isIEMerging_lintegral` and
@@ -95,6 +113,15 @@ function [VW24, Section 7]; the negative answers are in
   `ProbabilityTheory.isAdmissibleIEMerging_sum_mul_uStatistic`: the U-statistics of order at most
   `card ι`, the product, and the mixtures of these U-statistics, are admissible merging functions
   for independent e-values [VW21, Section 4].
+
+## Implementation notes
+
+The merging property of functions nondecreasing at finite arguments and the admissibility of the
+exact ones are adapted from `Vovk2021EValues/ForLMLExplore/EValues/Merging.lean` and
+`Vovk2021EValues/ForLMLExplore/EValues/Merging/Independent.lean` in `RemyDegenne/Vovk2021EValues`
+at commit `08d6ec816411a21ad98078147523db5af8d92a77`. The admissible e-merging functions go through
+the admissibility among the merging functions for independent e-values, under which only the
+products of laws are needed.
 
 ## References
 
@@ -311,19 +338,71 @@ theorem IsAdmissibleIEMerging.eq_of_le (hF : IsAdmissibleIEMerging F) (hG : IsIE
 Proposition 4.1]. -/
 theorem IsPreciseIEMerging.isAdmissibleIEMerging (hF : IsPreciseIEMerging F) :
     IsAdmissibleIEMerging F := by
-  -- If `G ≥ F` at finite arguments, then `G = F` almost surely under every product of laws with
-  -- mean `1`, since `F` is exact there, and such a product charges any given finite point.
-  refine isAdmissibleIEMerging_iff_isAdmissible.2 ⟨hF.toIsIEMerging, fun G hG hle ↦
-    Filter.eventuallyLE_principal_range_iff.2 fun e ↦ ?_⟩
-  have hG : IsIEMerging G := by simpa using hG
-  replace hle := Filter.eventuallyLE_principal_range_iff.1 hle
+  -- A product of laws with mean `1`, under which `F` is exact, charges any given finite point.
+  refine (IsEVar.isStronglyAdmissibleEVar_mergingNull
+    (isIEMerging_iff_isEVar_mergingNull.1 hF.toIsIEMerging) fun e ↦ ?_).isAdmissibleEVar
   obtain ⟨μ, hμ, hmean, hne⟩ := exists_pi_lintegral_id_eq_one e
-  have hμS := (pi_mem_mergingNull_productLaws_iff μ).2 fun i ↦ (hmean i).le
-  have hfin : ∀ᵐ x ∂Measure.pi μ, ∀ i, x i ≠ ∞ := ae_all_iff.2 fun i ↦
-    (isEVar_eval_mergingNull productLaws i).ae_ne_top hμS
-  have h0 := (isIEMerging_iff_isEVar_mergingNull.1 hG).measure_lt_eq_zero_of_ae_le hμS
-    (ae_le_of_forall_nnreal_le hfin hle) (hF.lintegral_eq_one μ hmean)
-  exact not_lt.1 fun hlt ↦ hne (measure_mono_null (Set.singleton_subset_iff.2 hlt) h0)
+  exact ⟨_, (pi_mem_mergingNull_productLaws_iff μ).2 fun i ↦ (hmean i).le, hne,
+    hF.lintegral_eq_one μ hmean⟩
+
+/-- **An e-merging function that is admissible among the merging functions for independent
+e-values is an admissible e-merging function.** -/
+theorem IsAdmissibleIEMerging.isAdmissibleEMerging (hF : IsAdmissibleIEMerging F)
+    (hFe : IsEMerging F) : IsAdmissibleEMerging F := by
+  have hF' := isAdmissibleIEMerging_iff_isAdmissible.1 hF
+  exact isAdmissibleEMerging_iff_isAdmissible.2
+    ⟨hFe, fun G hG hle ↦ hF'.eventuallyLE (IsEMerging.isIEMerging hG) hle⟩
+
+/-- **Functions nondecreasing at finite arguments merge independent e-values when they do so for
+the products of laws with means `1`** [VW21, proof of Proposition 4.1]: a measurable function,
+nondecreasing at finite arguments, whose integral is at most `1` against every product of
+probability measures on `ℝ≥0∞` with expectation `1` is a merging function for independent
+e-values. -/
+theorem isIEMerging_of_monotone_of_lintegral_pi_le_one (hF : Measurable F)
+    (hmono : Monotone fun e : ι → ℝ≥0 ↦ F fun i ↦ e i)
+    (h : ∀ (μ : ι → Measure ℝ≥0∞) [∀ i, IsProbabilityMeasure (μ i)], (∀ i, ∫⁻ x, x ∂μ i = 1) →
+      ∫⁻ e, F e ∂Measure.pi μ ≤ 1) :
+    IsIEMerging F := by
+  -- Shifting the factors of expectations `m i ≤ 1` up by `1 - m i` gives factors with means `1`,
+  -- under whose product the integral of `F` is at least its integral before the shift.
+  refine ⟨hF, fun μ _ hμ ↦ ?_⟩
+  set c : ι → ℝ≥0∞ := fun i ↦ 1 - ∫⁻ x, x ∂μ i
+  have hpi : (Measure.pi μ).map (fun e i ↦ e i + c i) = Measure.pi fun i ↦ (μ i).map (· + c i) :=
+    Measure.pi_map_pi fun i ↦ (measurable_add_const (c i)).aemeasurable
+  refine (lintegral_le_lintegral_map_add hF hmono
+    (ae_forall_ne_top_of_mem_mergingNull ((pi_mem_mergingNull_productLaws_iff μ).2 hμ)) (c := c)
+    fun i ↦ ENNReal.sub_ne_top ENNReal.one_ne_top).trans ?_
+  rw [hpi]
+  refine h _ fun i ↦ ?_
+  rw [lintegral_map measurable_id' (by fun_prop), lintegral_add_right _ measurable_const]
+  simpa using add_tsub_cancel_of_le (hμ i)
+
+/-- **Functions nondecreasing at finite arguments that are exact under the products of laws with
+means `1` are precise merging functions for independent e-values** [VW21, proof of
+Proposition 4.1]: a measurable function, nondecreasing at finite arguments, whose integral is `1`
+against every product of probability measures on `ℝ≥0∞` with expectation `1` is a precise merging
+function for independent e-values. -/
+theorem isPreciseIEMerging_of_monotone_of_lintegral_pi_eq_one (hF : Measurable F)
+    (hmono : Monotone fun e : ι → ℝ≥0 ↦ F fun i ↦ e i)
+    (h : ∀ (μ : ι → Measure ℝ≥0∞) [∀ i, IsProbabilityMeasure (μ i)], (∀ i, ∫⁻ x, x ∂μ i = 1) →
+      ∫⁻ e, F e ∂Measure.pi μ = 1) :
+    IsPreciseIEMerging F :=
+  ⟨isIEMerging_of_monotone_of_lintegral_pi_le_one hF hmono fun μ _ hμ ↦ (h μ hμ).le, h⟩
+
+omit [Fintype ι] in
+/-- **Proposition 4.1 of [VW21], e-merging functions** [VW21, Proposition 4.1]: a measurable
+function, nondecreasing at finite arguments, whose integral is `1` against every probability
+measure on `ι → ℝ≥0∞` with coordinates of expectation `1` is an admissible e-merging function. -/
+theorem isAdmissibleEMerging_of_monotone_of_lintegral_eq_one [Finite ι] (hF : Measurable F)
+    (hmono : Monotone fun e : ι → ℝ≥0 ↦ F fun i ↦ e i)
+    (h : ∀ (μ : Measure (ι → ℝ≥0∞)) [IsProbabilityMeasure μ], (∀ i, ∫⁻ e, e i ∂μ = 1) →
+      ∫⁻ e, F e ∂μ = 1) :
+    IsAdmissibleEMerging F :=
+  have := Fintype.ofFinite ι
+  (isPreciseIEMerging_of_monotone_of_lintegral_pi_eq_one hF hmono fun μ _ hμ ↦
+    h _ fun i ↦ ((measurePreserving_eval μ i).lintegral_comp measurable_id').trans (hμ i)
+    ).isAdmissibleIEMerging.isAdmissibleEMerging
+    (isEMerging_of_monotone_of_lintegral_le_one hF hmono fun μ _ hμ ↦ (h μ hμ).le)
 
 /-- **The product is an admissible merging function for independent e-values** [VW21,
 Section 4]. -/
