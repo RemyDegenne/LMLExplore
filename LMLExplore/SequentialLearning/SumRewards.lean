@@ -78,7 +78,8 @@ this way.
   of `n a` independent samples of `ν a`; `streamMeasure_forall_mean_mem` is its form for boxes.
 * `armObs`: the observations of an arm before a round, in the order of the pulls;
   `armObs_eq_rewardByCount` relates them to LML's rewards by count, and `sum_armObs` to the sum of
-  rewards.
+  rewards; `sum_comp_armObs` is the sum of a function of the rank and of the value of the
+  observations.
 * `comp_pullCount_armObs_congr`: every function of the number of pulls of an arm before round `t`
   and of the observations of the arm depends only on the actions and the observations of the
   rounds before `t`.
@@ -287,6 +288,22 @@ lemma sum_armObs {𝓨 : Type*} [AddCommMonoid 𝓨] (Y : ℕ → Ω → 𝓨) (
     ∑ i, armObs A Y a t ω i = sumRewards A Y a t ω := by
   rw [sumRewards_eq_sum_range_rewardByCount a t (ω, 0), ← Fin.sum_univ_eq_sum_range]
   exact sum_congr rfl fun i _ ↦ armObs_eq_rewardByCount Y a t (ω, 0) i
+
+/-- The sum over the observations of arm `a` before round `t` of a function `g` of the rank of the
+observation and of its value is the sum over the rounds `s < t` that pull `a` of `g` at the number
+of previous pulls of `a` and at the observation of the round. -/
+lemma sum_comp_armObs {𝓨 M : Type*} [AddCommMonoid M] (Y : ℕ → Ω → 𝓨) (g : ℕ → 𝓨 → M) (a : α)
+    (t : ℕ) (ω : Ω) :
+    ∑ i : Fin (pullCount A a t ω), g i (armObs A Y a t ω i) =
+      ∑ s ∈ range t, if A s ω = a then g (pullCount A a s ω) (Y s ω) else 0 := by
+  have h := sum_armObs (A := A) (fun s ω ↦ g (pullCount A a s ω) (Y s ω)) a t ω
+  rw [sumRewards] at h
+  rw [← h]
+  refine sum_congr rfl fun i _ ↦ ?_
+  -- the observation of rank `i` is that of the round before which `a` has been pulled `i` times
+  have h_count := pullCount_eq_of_stepsUntil_eq_coe (A := A) (a := a) i.val.succ_ne_zero
+    (ENat.natCast_toNat (stepsUntil_lt_of_lt_pullCount i.isLt).ne_top).symm
+  simp only [armObs_def, h_count, Nat.succ_eq_add_one, Nat.add_sub_cancel]
 
 /-- A measurable function of a number of observations and of that many observations, evaluated at
 the number of pulls of arm `a` before round `t` and at its observations, is measurable. -/

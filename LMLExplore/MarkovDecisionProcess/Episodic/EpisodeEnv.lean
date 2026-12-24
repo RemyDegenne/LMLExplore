@@ -116,6 +116,9 @@ lemmas instead of the source's iterated Markov property along an episode.
 * `Learning.MDP.Episodic.EpisodicMDP.episodeLaw_deterministic_of_hasRewardFn`: for deterministic
   rewards, the law of an episode of a deterministic Markov policy is the image of the law of its
   state sequence.
+* `Learning.MDP.Episodic.EpisodicMDP.integral_succ_statesKernel`: in an episode of an `H`-step
+  policy, the mean of a function of the state that follows a step is the mean of its integral
+  against the transition kernel at the state-action pair of the step.
 * `Learning.MDP.Episodic.EpisodicMDP.statesLaw_zero`,
   `Learning.MDP.Episodic.EpisodicMDP.map_init_statesLaw`,
   `Learning.MDP.Episodic.EpisodicMDP.map_finSuccProd_statesLaw`: an episode of horizon `0` is its
@@ -607,6 +610,23 @@ lemma hasLaw_state_action_statesKernel [IsProbabilityMeasure μ] (π : Policy �
     (hasLaw_statesLaw_apply h.castSucc)
   simp only [occupancy_def, Policy.toKernel_def, Measure.compProd_deterministic, Policy.extend_fin,
     Fin.val_castSucc]
+
+/-- Under the state law of an episode of an `H`-step policy `π`, the mean of a function `f` of the
+state that follows the step `h` is the mean of its integral against `M.trans h` at the state-action
+pair of the step `h`. -/
+lemma integral_succ_statesKernel [IsProbabilityMeasure μ] (π : Policy 𝓢 𝓐 H) (h : Fin H)
+    (f : 𝓢 → ℝ) :
+    ∫ τ, f (τ h.succ) ∂(M.statesKernel H μ π) =
+      ∫ τ, ∫ s, f s ∂(M.trans h (τ h.castSucc, π h (τ h.castSucc))) ∂(M.statesKernel H μ π) := by
+  have h_succ : HasLaw (fun τ ↦ τ h.succ)
+      (stateMarginal M.trans (π.toKernel fun _ ↦ measurable_of_countable _) μ (h + 1))
+      (M.statesKernel H μ π) := by
+    rw [statesKernel_apply]
+    exact hasLaw_statesLaw_apply h.succ
+  have h1 := h_succ.integral_comp (measurable_of_countable f).aestronglyMeasurable
+  have h2 := (M.hasLaw_state_action_statesKernel H μ π h).integral_comp
+    (f := fun p ↦ ∫ s, f s ∂(M.trans h p)) (measurable_of_countable _).aestronglyMeasurable
+  exact h1.trans ((integral_stateMarginal_add_one .of_finite).trans h2.symm)
 
 /-- **Chain rule for the episode laws of an `H`-step policy**: for two episodic MDPs `M` and `M'`,
 the relative entropy between the laws of the state sequences of an episode of the `H`-step

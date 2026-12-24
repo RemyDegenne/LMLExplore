@@ -5,6 +5,7 @@ Authors: LMLExplore contributors
 -/
 module
 
+public import LMLExplore.SequentialLearning.FiniteActions
 public import Mathlib.Algebra.BigOperators.Field
 public import Mathlib.Algebra.BigOperators.Intervals
 public import Mathlib.Algebra.Module.Basic
@@ -39,6 +40,14 @@ satisfy [JABJ18, Lemma 4.1]:
 The first bound only needs `H ≥ 0`, and the partial sums `∑_{t=i}^T α^i_t` are at most
 `1 + 1 / H` for all `H > 0`.
 
+Tabular Q-learning keeps one estimate per key, a state-action pair, and updates only the estimate
+of the key `A k` visited in the round `k`, with the learning rate `η t` at the `t`-th visit. Let
+`N_k(a)` be the number of visits of the key `a` before the round `k`, LML's `pullCount A a k`. The
+estimate of `a` before the round `k` is a combination of the targets `y i` of the rounds `i < k`
+that visit `a`, with the weights `η^{N_i(a) + 1}_{N_k(a)}`. If every round `k < K` collects these
+weighted targets of the key that it visits, then a target `y i ≥ 0` is collected with a total weight
+at most `1 + 1 / H` for the learning rate `α` [JABJ18, proof of Theorem 1].
+
 ## Main definitions
 
 * `LMLExplore.learningRateWeight η t i`: the weight `η i ∏_{j=i+1}^t (1 - η j)` of the `i`-th
@@ -63,6 +72,12 @@ The first bound only needs `H ≥ 0`, and the partial sums `∑_{t=i}^T α^i_t` 
 * `LMLExplore.learningRateWeight_qLearningRate_le_two_mul_div`: `α^i_t ≤ 2 H / t`.
 * `LMLExplore.sum_learningRateWeight_qLearningRate_sq_le`: `∑_{i=1}^t (α^i_t) ^ 2 ≤ 2 H / t`.
 * `LMLExplore.hasSum_learningRateWeight_qLearningRate`: `∑_{t ≥ i} α^i_t = 1 + 1 / H`.
+* `LMLExplore.eq_prod_smul_add_sum_learningRateWeight_pullCount_smul`: the unrolled recursion of an
+  estimate that is only updated at the visits of its key.
+* `LMLExplore.sum_range_ite_learningRateWeight_pullCount_smul`: the sum over the visits of a key of
+  the weights times a function of the number of the visit.
+* `LMLExplore.sum_sum_learningRateWeight_qLearningRate_pullCount_mul_le`: the total weight of the
+  targets collected by the visits of their keys.
 * `LMLExplore.le_div_add_one_of_le_one_sub_two_div_mul_add`: the induction step of the `1 / T`
   rate of steps of order `1 / t` [BCN18].
 
@@ -76,7 +91,7 @@ The first bound only needs `H ≥ 0`, and the partial sums `∑_{t=i}^T α^i_t` 
 
 public section
 
-open Finset Filter Topology
+open Finset Filter Learning Topology
 
 namespace LMLExplore
 
@@ -467,6 +482,109 @@ theorem hasSum_learningRateWeight_qLearningRate (hH : 1 ≤ H) (i : ℕ) :
   rwa [sub_zero, mul_one] at h
 
 end QLearning
+
+section Visits
+
+/-! ### Estimates updated at the visits of their key -/
+
+variable {α Ω : Type*} [DecidableEq α] {A : ℕ → Ω → α} {a : α} {ω : Ω}
+
+section Module
+
+variable {R M : Type*} [CommRing R] [AddCommGroup M] [Module R M]
+
+/-- **The unrolled recursion at the visits of a key.** Let `N_k(a)` be the number of visits of the
+key `a` before the round `k` by the sequence `A`. If `x (k + 1) = (1 - η t) • x k + η t • y k` with
+`t = N_k(a) + 1` for the rounds `k` that visit `a`, and `x (k + 1) = x k` for the others, then
+`x k = (∏_{j=1}^{N_k(a)} (1 - η j)) • x 0 + ∑_{i < k, A i = a} η^{N_i(a) + 1}_{N_k(a)} • y i`. -/
+theorem eq_prod_smul_add_sum_learningRateWeight_pullCount_smul {η : ℕ → R} {x y : ℕ → M}
+    (hx : ∀ k, x (k + 1) = if A k ω = a then
+      (1 - η (pullCount A a k ω + 1)) • x k + η (pullCount A a k ω + 1) • y k else x k) (k : ℕ) :
+    x k = (∏ j ∈ Icc 1 (pullCount A a k ω), (1 - η j)) • x 0 +
+      ∑ i ∈ range k, if A i ω = a then
+        learningRateWeight η (pullCount A a k ω) (pullCount A a i ω + 1) • y i else 0 := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    rw [hx, sum_range_succ, pullCount_add_one]
+    split_ifs with hk
+    · -- the visit in the round `k` multiplies the weights of the previous visits by `1 - η t`
+      have h_sum : ∑ i ∈ range k, (if A i ω = a then learningRateWeight η
+          (pullCount A a k ω + 1) (pullCount A a i ω + 1) • y i else 0) =
+          (1 - η (pullCount A a k ω + 1)) • ∑ i ∈ range k, if A i ω = a then
+            learningRateWeight η (pullCount A a k ω) (pullCount A a i ω + 1) • y i else 0 := by
+        rw [smul_sum]
+        refine sum_congr rfl fun i hi ↦ ?_
+        split_ifs with hia
+        · subst hia
+          have h_lt := pullCount_mono (A := A) (A i ω) (Nat.succ_le_of_lt (mem_range.1 hi)) ω
+          rw [pullCount_action_eq_pullCount_add_one] at h_lt
+          rw [learningRateWeight_succ η h_lt, mul_smul]
+        · rw [smul_zero]
+      rw [learningRateWeight_self, prod_Icc_succ_top (by omega), h_sum]
+      nth_rw 1 [ih]
+      module
+    · simpa using ih
+
+/-- The sum over the visits of the key `a` before the round `k` of their weights
+`η^{N_i(a) + 1}_{N_k(a)}` times a function `f` of the number `N_i(a) + 1` of the visit is
+`∑_{j=1}^{N_k(a)} η^j_{N_k(a)} • f j`. -/
+theorem sum_range_ite_learningRateWeight_pullCount_smul (η : ℕ → R) (f : ℕ → M) (k : ℕ) :
+    (∑ i ∈ range k, if A i ω = a then learningRateWeight η (pullCount A a k ω)
+      (pullCount A a i ω + 1) • f (pullCount A a i ω + 1) else 0) =
+      ∑ j ∈ Icc 1 (pullCount A a k ω), learningRateWeight η (pullCount A a k ω) j • f j := by
+  rw [sum_range_ite_action_eq
+    (fun j ↦ learningRateWeight η (pullCount A a k ω) (j + 1) • f (j + 1)), range_eq_Ico,
+    sum_Ico_add' (fun j ↦ learningRateWeight η (pullCount A a k ω) j • f j) 0 _ 1, zero_add,
+    Ico_add_one_right_eq_Icc]
+
+end Module
+
+/-- **The total weight of the targets at the visits of their keys** [JABJ18, proof of Theorem 1].
+Let `N_k(a)` be the number of visits of the key `a` before the round `k` by the sequence `A`, and
+let `α^i_t` be the weights of the learning rate `(H + 1) / (H + t)`. If the round `k` collects the
+targets `φ i ≥ 0` of the previous visits `i < k` of its key `a = A k` with the weights
+`α^{N_i(a) + 1}_{N_k(a)}`, then the rounds `k < K` collect at most `(1 + 1 / H) ∑_{i < K} φ i`. -/
+theorem sum_sum_learningRateWeight_qLearningRate_pullCount_mul_le {H : ℝ} (hH : 0 < H)
+    {φ : ℕ → ℝ} {K : ℕ} (hφ : ∀ i < K, 0 ≤ φ i) :
+    ∑ k ∈ range K, ∑ i ∈ range k, (if A i ω = A k ω then learningRateWeight (qLearningRate H)
+      (pullCount A (A k ω) k ω) (pullCount A (A k ω) i ω + 1) * φ i else 0) ≤
+      (1 + 1 / H) * ∑ i ∈ range K, φ i := by
+  rw [sum_comm' (s' := fun i ↦ Ico (i + 1) K) (t' := range K) fun k i ↦ by
+    simp only [mem_range, mem_Ico]; omega, mul_sum]
+  refine sum_le_sum fun i hi ↦ ?_
+  -- the visits of `a = A i` after the round `i` see distinct numbers `t ≥ n` of previous visits
+  obtain ⟨a, ha⟩ : ∃ a, A i ω = a := ⟨_, rfl⟩
+  set n := pullCount A a i ω + 1 with hn
+  let g : ℕ → ℝ := fun t ↦ if n ≤ t then learningRateWeight (qLearningRate H) t n else 0
+  have hg (t : ℕ) : 0 ≤ g t :=
+    ite_nonneg (learningRateWeight_qLearningRate_nonneg hH.le _ _) le_rfl
+  have h_le : ∑ k ∈ Ico (i + 1) K, (if A k ω = a then g (pullCount A a k ω) else 0) ≤
+      1 + 1 / H := by
+    calc _ ≤ ∑ k ∈ range K, (if A k ω = a then g (pullCount A a k ω) else 0) :=
+          sum_le_sum_of_subset_of_nonneg (fun k hk ↦ mem_range.2 (mem_Ico.1 hk).2)
+            fun k _ _ ↦ ite_nonneg (hg _) le_rfl
+      _ = ∑ t ∈ range (pullCount A a K ω), g t := sum_range_ite_action_eq g a K ω
+      _ ≤ ∑ t ∈ range (n + pullCount A a K ω), g t :=
+          sum_le_sum_of_subset_of_nonneg (range_subset_range.2 (by omega)) fun t _ _ ↦ hg t
+      _ = ∑ t ∈ range (pullCount A a K ω), learningRateWeight (qLearningRate H) (n + t) n := by
+          have h0 : ∑ t ∈ range n, g t = 0 :=
+            sum_eq_zero fun t ht ↦ ite_eq_right_iff.2 fun h ↦ absurd (mem_range.1 ht) (by omega)
+          rw [sum_range_add, h0, zero_add]
+          exact sum_congr rfl fun t _ ↦ ite_eq_left_iff.2 fun h ↦ absurd (Nat.le_add_right n t) h
+      _ ≤ 1 + 1 / H := sum_range_learningRateWeight_qLearningRate_le hH n _
+  refine le_trans (le_of_eq ?_) (mul_le_mul_of_nonneg_right h_le (hφ i (mem_range.1 hi)))
+  rw [sum_mul]
+  refine sum_congr rfl fun k hk ↦ ?_
+  by_cases hka : A k ω = a
+  · have h_lt : n ≤ pullCount A a k ω := by
+      rw [hn, ← ha, ← pullCount_action_eq_pullCount_add_one]
+      exact pullCount_mono _ (mem_Ico.1 hk).1 ω
+    simp only [ha, hka, ite_true, g, ite_eq_left h_lt]
+    rw [hn]
+  · simp [ha, hka, Ne.symm hka]
+
+end Visits
 
 section DecayingStep
 

@@ -71,13 +71,17 @@ In the namespace `Learning.MDP.Episodic.EpisodicMDP`:
 * `measure_exists_lt_stepEmpTrans_statesEnv_le`, `measure_exists_lt_pooledEmpTrans_statesEnv_le`:
   the same for the empirical transition kernel of a step, and for the empirical kernel pooled over
   the steps, compared to the empirical laws of independent samples.
-* `measureReal_exists_lt_stepEmpTrans_statesEnv_le_mul`: the union bound over the number of visits
-  that turns a deviation bound for the empirical law of `N` independent samples into a bound for the
-  empirical transition kernel of a step, at all episodes.
+* `measureReal_exists_lt_pullCount_armObs_statesEnv_le_mul`: the union bound over the number of
+  visits that turns a deviation bound for `N` independent samples into a bound for the states that
+  follow the visits of a pair by a step, at all episodes;
+  `measureReal_exists_lt_stepEmpTrans_statesEnv_le_mul` is its form for the empirical transition
+  kernel of the step.
+* `measureReal_exists_lt_sqrt_lt_abs_sum_mul_sub_integral_statesEnv_le`: the resulting confidence
+  event for weighted sums of a bounded function over the visits of a pair by a step.
 * `measureReal_exists_lt_sqrt_lt_abs_integral_sub_stepEmpTrans_statesEnv_le`,
   `measureReal_exists_lt_sqrt_le_tvDist_stepEmpTrans_statesEnv_le`,
   `measureReal_exists_lt_sqrt_add_le_abs_measureReal_singleton_sub_stepEmpTrans_statesEnv_le`:
-  the resulting confidence events for the next-state means of a bounded function, for the
+  the confidence events for the next-state means of a bounded function, for the
   transitions in total variation, and for the probabilities of all the next states.
 
 ## Implementation notes
@@ -279,6 +283,46 @@ theorem measure_exists_lt_pullCount_armObs_statesEnv_le
   obtain ⟨_, h'⟩ := exists_isAlgEnvSeq_bandit_statesEnv hr
   exact measure_exists_lt_pullCount_armObs_le_of_flattenSteps h' h p n q
 
+/-- **Union bound over the number of visits.** If a predicate `q N` holds with probability at most
+`δ` for `N` independent samples of law `M.trans h p`, for every `N < n`, then in a run of any
+algorithm in `M.statesEnv H μ`, the probability that `q` holds before some episode `k < n`, for the
+number of previous episodes whose step `h` visits `p` and the states that follow these visits, is at
+most `n * δ`. -/
+theorem measureReal_exists_lt_pullCount_armObs_statesEnv_le_mul
+    (hr : IsAlgEnvSeq O X Y alg (M.statesEnv H μ) P) (h : Fin H) (p : 𝓢 × 𝓐) (n : ℕ)
+    {q : (s : ℕ) → (Fin s → 𝓢) → Prop} {δ : ℝ}
+    (hq : ∀ N < n, (streamMeasure (M.generativeKernel H)).real {x | q N fun i ↦ x i (h, p)} ≤ δ) :
+    P.real {ω | ∃ k < n, q (pullCount (fun i ω ↦ stepPair (X i ω) (Y i ω) h) p k ω)
+      (armObs (fun i ω ↦ stepPair (X i ω) (Y i ω) h) (fun i ω ↦ Y i ω h.succ) p k ω)} ≤
+      n * δ := by
+  have h_sub : {x | ∃ N < n, q N fun i ↦ x i (h, p)} ⊆
+      ⋃ N ∈ range n, {x : ℕ → Fin H × (𝓢 × 𝓐) → 𝓢 | q N fun i ↦ x i (h, p)} := fun x ⟨N, hN, hx⟩ ↦
+    Set.mem_iUnion₂.2 ⟨N, mem_range.2 hN, hx⟩
+  calc _ ≤ (streamMeasure (M.generativeKernel H)).real {x | ∃ N < n, q N fun i ↦ x i (h, p)} :=
+        ENNReal.toReal_mono (measure_ne_top _ _)
+          (measure_exists_lt_pullCount_armObs_statesEnv_le hr h p n q)
+    _ ≤ ∑ N ∈ range n, (streamMeasure (M.generativeKernel H)).real {x | q N fun i ↦ x i (h, p)} :=
+        (measureReal_mono h_sub (measure_ne_top _ _)).trans (measureReal_biUnion_finset_le _ _)
+    _ ≤ ∑ _N ∈ range n, δ := sum_le_sum fun N hN ↦ hq N (mem_range.1 hN)
+    _ = n * δ := by simp
+
+omit [Nonempty 𝓢] [Nonempty 𝓐] [IsProbabilityMeasure P] in
+/-- The empirical transition kernel of the step `h` at a visited pair `p` is the empirical law of
+the states that follow the visits of `p`. -/
+private lemma setOf_exists_lt_stepEmpTrans_subset (h : Fin H) (p : 𝓢 × 𝓐) (n : ℕ)
+    (q : ℕ → Measure 𝓢 → Prop) :
+    {ω | ∃ k < n, pullCount (fun i ω ↦ stepPair (X i ω) (Y i ω) h) p k ω ≠ 0 ∧
+      q (pullCount (fun i ω ↦ stepPair (X i ω) (Y i ω) h) p k ω) (stepEmpTrans X Y h k ω p)} ⊆
+      {ω | ∃ k < n, pullCount (fun i ω ↦ stepPair (X i ω) (Y i ω) h) p k ω ≠ 0 ∧
+        q (pullCount (fun i ω ↦ stepPair (X i ω) (Y i ω) h) p k ω)
+          (TauCeti.Probability.empiricalFiniteMeasure (armObs
+            (fun i ω ↦ stepPair (X i ω) (Y i ω) h) (fun i ω ↦ Y i ω h.succ) p k ω) :
+              Measure 𝓢)} := by
+  rintro ω ⟨k, hk, hne, hq⟩
+  rw [stepEmpTrans_apply, empiricalLaw_eq_empiricalFiniteMeasure_armObs
+    (A := fun i ω ↦ stepPair (X i ω) (Y i ω) h) (Y := fun i ω ↦ Y i ω h.succ) hne] at hq
+  exact ⟨k, hk, hne, hq⟩
+
 /-- **Transfer of the empirical transitions of a step.** In a run of any algorithm in
 `M.statesEnv H μ`, the probability that `q` holds before some episode `k < n` such that the step `h`
 of a previous episode visits `p`, for the number of these visits and the empirical transition kernel
@@ -292,18 +336,16 @@ theorem measure_exists_lt_stepEmpTrans_statesEnv_le
       streamMeasure (M.generativeKernel H)
         {x | ∃ s < n, s ≠ 0 ∧ q s (empiricalKernel s x (h, p))} := by
   simp only [empiricalKernel_apply]
-  refine le_trans (measure_mono ?_) (measure_exists_lt_pullCount_armObs_statesEnv_le hr h p n
-    fun s y ↦ s ≠ 0 ∧ q s (TauCeti.Probability.empiricalFiniteMeasure y : Measure 𝓢))
-  rintro ω ⟨k, hk, hne, hq⟩
-  rw [stepEmpTrans_apply, empiricalLaw_eq_empiricalFiniteMeasure_armObs
-    (A := fun i ω ↦ stepPair (X i ω) (Y i ω) h) (Y := fun i ω ↦ Y i ω h.succ) hne] at hq
-  exact ⟨k, hk, hne, hq⟩
+  exact (measure_mono (setOf_exists_lt_stepEmpTrans_subset h p n q)).trans
+    (measure_exists_lt_pullCount_armObs_statesEnv_le hr h p n
+      fun s y ↦ s ≠ 0 ∧ q s (TauCeti.Probability.empiricalFiniteMeasure y : Measure 𝓢))
 
-/-- **Union bound over the number of visits.** If a predicate `q N` holds with probability at most
-`δ` for the empirical law of `N` independent samples of law `M.trans h p`, for every `0 < N < n`,
-then in a run of any algorithm in `M.statesEnv H μ`, the probability that `q` holds before some
-episode `k < n` such that the step `h` of a previous episode visits `p`, for the number of these
-visits and the empirical transition kernel of the step `h` at `p`, is at most `n * δ`. -/
+/-- **Union bound over the number of visits, for the empirical transitions.** If a predicate `q N`
+holds with probability at most `δ` for the empirical law of `N` independent samples of law
+`M.trans h p`, for every `0 < N < n`, then in a run of any algorithm in `M.statesEnv H μ`, the
+probability that `q` holds before some episode `k < n` such that the step `h` of a previous episode
+visits `p`, for the number of these visits and the empirical transition kernel of the step `h` at
+`p`, is at most `n * δ`. -/
 theorem measureReal_exists_lt_stepEmpTrans_statesEnv_le_mul
     (hr : IsAlgEnvSeq O X Y alg (M.statesEnv H μ) P) (h : Fin H) (p : 𝓢 × 𝓐) (n : ℕ)
     {q : ℕ → Measure 𝓢 → Prop} {δ : ℝ} (hδ : 0 ≤ δ)
@@ -312,22 +354,46 @@ theorem measureReal_exists_lt_stepEmpTrans_statesEnv_le_mul
     P.real {ω | ∃ k < n, pullCount (fun i ω ↦ stepPair (X i ω) (Y i ω) h) p k ω ≠ 0 ∧
       q (pullCount (fun i ω ↦ stepPair (X i ω) (Y i ω) h) p k ω) (stepEmpTrans X Y h k ω p)} ≤
       n * δ := by
-  have h_sub : {x | ∃ N < n, N ≠ 0 ∧ q N (empiricalKernel N x (h, p))} ⊆
-      ⋃ N ∈ range n, {x | N ≠ 0 ∧ q N (empiricalKernel N x (h, p))} := fun x ⟨N, hN, hx⟩ ↦
-    Set.mem_iUnion₂.2 ⟨N, mem_range.2 hN, hx⟩
-  calc _ ≤ (streamMeasure (M.generativeKernel H)).real
-          {x | ∃ N < n, N ≠ 0 ∧ q N (empiricalKernel N x (h, p))} :=
-        ENNReal.toReal_mono (measure_ne_top _ _)
-          (measure_exists_lt_stepEmpTrans_statesEnv_le hr h p n q)
-    _ ≤ ∑ N ∈ range n, (streamMeasure (M.generativeKernel H)).real
-          {x | N ≠ 0 ∧ q N (empiricalKernel N x (h, p))} :=
-        (measureReal_mono h_sub (measure_ne_top _ _)).trans (measureReal_biUnion_finset_le _ _)
-    _ ≤ ∑ _N ∈ range n, δ := by
-        refine sum_le_sum fun N hN ↦ ?_
-        rcases eq_or_ne N 0 with rfl | hN0
-        · simpa using hδ
-        · simpa only [hN0, ne_eq, not_false_eq_true, true_and] using hq N (mem_range.1 hN) hN0
-    _ = n * δ := by simp
+  refine (measureReal_mono (setOf_exists_lt_stepEmpTrans_subset h p n q)
+    (measure_ne_top _ _)).trans (measureReal_exists_lt_pullCount_armObs_statesEnv_le_mul hr h p n
+      (q := fun s y ↦ s ≠ 0 ∧ q s (TauCeti.Probability.empiricalFiniteMeasure y : Measure 𝓢))
+      fun N hN ↦ ?_)
+  rcases eq_or_ne N 0 with rfl | hN0
+  · simpa using hδ
+  · simpa only [hN0, ne_eq, not_false_eq_true, true_and, empiricalKernel_apply] using hq N hN hN0
+
+/-- **Confidence event for weighted sums over the visits of a step.** In a run of any algorithm in
+`M.statesEnv H μ`, let `f` have values in `[l, u]`, and let `N_k` be the number of episodes before
+`k` whose step `h` visits `p`. Give the weight `w N_k N_i` to the state that follows the visit of an
+episode `i < k`. For `δ > 0`, the probability that before some episode `k < n`, the weighted sum of
+the deviations of `f` at these states from its mean under `M.trans h p` exceeds
+`(u - l) √(log (2 / δ) (∑_{j < N_k} (w N_k j)²) / 2)` in absolute value is at most `n * δ`. -/
+theorem measureReal_exists_lt_sqrt_lt_abs_sum_mul_sub_integral_statesEnv_le
+    (hr : IsAlgEnvSeq O X Y alg (M.statesEnv H μ) P) (h : Fin H) (p : 𝓢 × 𝓐) (n : ℕ)
+    {f : 𝓢 → ℝ} {l u : ℝ} (hf : ∀ s, f s ∈ Set.Icc l u) (w : ℕ → ℕ → ℝ) {δ : ℝ} (hδ : 0 < δ) :
+    P.real {ω | ∃ k < n, (u - l) * √(Real.log (2 / δ) *
+        (∑ j ∈ range (pullCount (fun i ω ↦ stepPair (X i ω) (Y i ω) h) p k ω),
+          w (pullCount (fun i ω ↦ stepPair (X i ω) (Y i ω) h) p k ω) j ^ 2) / 2) <
+      |∑ i ∈ range k, if stepPair (X i ω) (Y i ω) h = p then
+        w (pullCount (fun i ω ↦ stepPair (X i ω) (Y i ω) h) p k ω)
+            (pullCount (fun i ω ↦ stepPair (X i ω) (Y i ω) h) p i ω) *
+          (f (Y i ω h.succ) - ∫ s, f s ∂(M.trans h p)) else 0|} ≤ n * δ := by
+  refine (measureReal_mono ?_ (measure_ne_top _ _)).trans
+    (measureReal_exists_lt_pullCount_armObs_statesEnv_le_mul hr h p n
+      (q := fun N y ↦ (u - l) * √(Real.log (2 / δ) * (∑ j ∈ range N, w N j ^ 2) / 2) <
+        |∑ i : Fin N, w N i * (f (y i) - ∫ s, f s ∂(M.trans h p))|) fun N _ ↦ ?_)
+  · rintro ω ⟨k, hk, hω⟩
+    refine ⟨k, hk, ?_⟩
+    rwa [sum_comp_armObs (A := fun i ω ↦ stepPair (X i ω) (Y i ω) h) (fun i ω ↦ Y i ω h.succ)
+      fun j y ↦ w _ j * (f y - ∫ s, f s ∂(M.trans h p))]
+  · refine (measureReal_mono fun x hx ↦ ?_).trans <|
+      (iIndepFun_eval_streamMeasure'' (M.generativeKernel H)
+        (h, p)).measureReal_lt_abs_sum_mul_sub_integral_le (s := range N)
+        (fun i _ ↦ hasLaw_eval_eval_streamMeasure _ i (h, p)) (measurable_of_countable f)
+        (.of_forall hf) (w N) hδ
+    rw [Set.mem_ofPred_eq, Fin.sum_univ_eq_sum_range
+      (fun i ↦ w N i * (f (x i (h, p)) - ∫ s, f s ∂(M.trans h p)))] at hx
+    rwa [Set.mem_ofPred_eq, EpisodicMDP.generativeKernel_apply]
 
 /-- **Confidence event for the next-state means of a step.** In a run of any algorithm in
 `M.statesEnv H μ`, let `f` have values in `[l, u]`. For `δ > 0`, the probability that before some

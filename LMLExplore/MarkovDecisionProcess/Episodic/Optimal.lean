@@ -60,7 +60,9 @@ by Rémy Degenne, Apache 2.0), which is its entropic analogue.
   the optimal action values and the optimality equation in the augmented MDP.
 * `Learning.MDP.Episodic.EpisodicMDP.optValue_mem_Icc`: for rewards in `[a, b]` and a nonempty
   countable action set, the optimal value at the step `h` lies in `[(H - h) a, (H - h) b]`, and in
-  `[0, H]` for rewards in `[0, 1]` (`optValue_mem_Icc_zero_horizon`).
+  `[0, H]` for rewards in `[0, 1]` (`optValue_mem_Icc_zero_horizon`). The optimal action values
+  before the horizon (`optQValue_mem_Icc_zero_horizon`) and the gaps `V*_h - V^π_h` of the Markov
+  policies (`optValue_sub_value_mem_Icc_zero_horizon`) then also lie in `[0, H]`.
 * `Learning.MDP.Episodic.EpisodicMDP.value_le_optValue`,
   `Learning.MDP.Episodic.EpisodicMDP.qValue_le_optQValue`: for bounded rewards and a nonempty
   countable action set, the values of every Markov policy are at most the optimal values.
@@ -256,6 +258,14 @@ theorem optValue_mem_Icc_zero_horizon (hM : M.RewardsIn (Set.Icc 0 1)) (h : ℕ)
     M.optValue H h s ∈ Set.Icc 0 (H : ℝ) :=
   ⟨optValue_nonneg hM h s, (optValue_le hM h s).trans (by exact_mod_cast Nat.sub_le H h)⟩
 
+/-- For rewards in `[0, 1]` and a nonempty countable action set, the optimal action value at a step
+`h < H` lies in `[0, H]`. -/
+theorem optQValue_mem_Icc_zero_horizon (hM : M.RewardsIn (Set.Icc 0 1)) (hh : h < H) (s : 𝓢)
+    (a' : 𝓐) : M.optQValue H h s a' ∈ Set.Icc 0 (H : ℝ) := by
+  have hQ := optQValue_mem_Icc hM hh s a'
+  rw [mul_zero, mul_one] at hQ
+  exact ⟨hQ.1, hQ.2.trans (by exact_mod_cast Nat.sub_le H h)⟩
+
 /-- For bounded rewards, every optimal action value before the horizon is at most the optimal
 value. -/
 theorem optQValue_le_optValue (hM : M.RewardsIn (Set.Icc a b)) (hh : h < H) (s : 𝓢) (a' : 𝓐) :
@@ -309,6 +319,14 @@ theorem optValue_sub_value_mem_Icc (hM : M.RewardsIn (Set.Icc a b)) (h : ℕ) (s
   ⟨sub_nonneg.2 (value_le_optValue hM h s), by
     rw [mul_sub]
     linarith [(optValue_mem_Icc (H := H) hM h s).2, (value_mem_Icc (H := H) (π := π) hM h s).1]⟩
+
+/-- For rewards in `[0, 1]`, the gap `V*_h s - V^π_h s` of every Markov policy `π` lies in
+`[0, H]`. -/
+theorem optValue_sub_value_mem_Icc_zero_horizon (hM : M.RewardsIn (Set.Icc 0 1)) (h : ℕ) (s : 𝓢) :
+    M.optValue H h s - M.value H π h s ∈ Set.Icc 0 (H : ℝ) := by
+  have hD := optValue_sub_value_mem_Icc (H := H) (π := π) hM h s
+  rw [sub_zero, mul_one] at hD
+  exact ⟨hD.1, hD.2.trans (by exact_mod_cast Nat.sub_le H h)⟩
 
 /-- If the values of a Markov policy `π` at the step `h + 1` are within `c` of the optimal values,
 then so are its action values at the step `h`: `V*_{h+1} - c ≤ V^π_{h+1}` gives

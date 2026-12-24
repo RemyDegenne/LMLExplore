@@ -7,6 +7,7 @@ module
 
 public import LMLExplore.MarkovDecisionProcess.Episodic.Value.Basic
 public import LMLExplore.Probability.Kernel.Composition.IntegralCompProd
+import LMLExplore.Algebra.Order.BigOperators.Ring.Finset
 
 /-!
 # Occupancy measures of Markov policies in an episodic MDP
@@ -201,18 +202,13 @@ theorem integral_le_sum_pow_mul_integral_occupancy [SFinite μ] [∀ h, IsMarkov
     rw [h_eq]
     rw [occupancy_def] at h_int
     exact integral_mono_ae (hD h hh.le) h_int.integral_measure_compProd (hDc h hh)
-  -- iterate it over the first `n` steps
-  have h_iter (n : ℕ) (hn : n ≤ H) : ∫ s, D 0 s ∂μ ≤
-      ∑ h ∈ range n, q ^ h * ∫ p, c h p.1 p.2 ∂(M.occupancy π μ h) +
-        q ^ n * ∫ s, D n s ∂(stateMarginal M.trans π μ n) := by
-    induction n with
-    | zero => simp
-    | succ n ih =>
-      refine (ih (Nat.le_of_succ_le hn)).trans ?_
-      rw [sum_range_succ, add_assoc, pow_succ, mul_assoc, ← mul_add]
-      gcongr
-      exact h_step n hn
-  refine (h_iter H le_rfl).trans (add_le_of_nonpos_right ?_)
+  -- unroll it over the `H` steps
+  have h_iter := Fin.le_sum_pow_mul_add_pow_mul hq
+    (u := fun h : Fin (H + 1) ↦ ∫ s, D h s ∂(stateMarginal M.trans π μ h))
+    (c := fun h : Fin H ↦ ∫ p, c h p.1 p.2 ∂(M.occupancy π μ h)) fun h ↦ h_step h h.isLt
+  rw [Finset.sum_range]
+  simp only [Fin.val_zero, stateMarginal_zero, Fin.val_last] at h_iter
+  refine h_iter.trans (add_le_of_nonpos_right ?_)
   exact mul_nonpos_of_nonneg_of_nonpos (pow_nonneg hq H) (integral_nonpos hDH)
 
 variable [IsProbabilityMeasure μ] [∀ h, IsMarkovKernel (π h)]

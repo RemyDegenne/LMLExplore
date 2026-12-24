@@ -11,6 +11,7 @@ public import LMLExplore.ReinforcementLearning.EmpiricalTransitions
 public import LMLExplore.ReinforcementLearning.Episodic.Regret
 
 import LMLExplore.Analysis.Convex.Integral
+import LMLExplore.Analysis.SpecialFunctions.Exp
 import LMLExplore.MeasureTheory.Measure.TotalVariation.Basic
 import LMLExplore.Probability.Moments.Variance
 import LMLExplore.ReinforcementLearning.Episodic.Visit.Count
@@ -572,9 +573,8 @@ private lemma IsConfident.integral_optValue_sub_integral_value_le_exp_one_mul {�
   refine sum_le_sum fun h _ ↦ ?_
   simp only [refinedWidth_fin]
   rw [integral_add .of_finite .of_finite, integral_const_mul, integral_const_mul]
-  -- `(1 + 1 / H) ^ h ≤ (1 + 1 / H) ^ H ≤ e`
   gcongr
-  exact (pow_le_pow_right₀ (by simp) h.isLt.le).trans Real.one_add_inv_pow_le_exp
+  exact Real.one_add_inv_pow_le_exp_of_le h.isLt.le
 
 /-! ### The regret bound -/
 

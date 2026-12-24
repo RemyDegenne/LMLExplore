@@ -77,6 +77,9 @@ Conversely, a product `∏ i ∈ s, (1 - x i)` of factors with `x i ≤ 1` is at
 `exp (-∑ i ∈ s, x i)`, and it is nonnegative. With `x i = η i (1 - γ)`, these bound the
 contraction factors of TD learning with learning rates `η i ∈ [0, 1]`.
 
+Mathlib's bound `(1 + 1 / n) ^ n ≤ e` also bounds the smaller powers `(1 + 1 / n) ^ m`, `m ≤ n`.
+These are the factors that a recursion over `n` steps with the factor `1 + 1 / n` accumulates.
+
 In `ℝ≥0∞`, the exponential of a finite sum is the product of the exponentials of its terms. This is
 the form in which products of exponential bets and of likelihood ratios are written.
 
@@ -128,6 +131,7 @@ the form in which products of exponential bets and of likelihood ratios are writ
 * `Real.exp_neg_le_one_sub_add_sq`: `exp (-x) ≤ 1 - x + x ^ 2` for `x ≥ -1`.
 * `Real.exp_neg_le_factorial_div_pow`: `exp (-y) ≤ n! / y ^ n` for `y > 0`.
 * `Real.prod_one_add_le_exp_tsum`: `∏ i ∈ s, (1 + f i) ≤ exp (∑' i, f i)` for summable `f ≥ 0`.
+* `Real.one_add_inv_pow_le_exp_of_le`: `(1 + 1 / n) ^ m ≤ e` for `m ≤ n`.
 * `Real.prod_one_sub_le_exp_neg_sum`: `∏ i ∈ s, (1 - x i) ≤ exp (-∑ i ∈ s, x i)` for `x ≤ 1`
   on `s`.
 * `Real.prod_one_sub_mul_nonneg`: `0 ≤ ∏ i ∈ s, (1 - η i c)` for `η i, c ∈ [0, 1]`.
@@ -596,6 +600,10 @@ theorem card_mul_exp_sum_div_card_le_sum_exp {ι : Type*} (s : Finset ι) (x : �
 theorem prod_one_add_le_exp_tsum {ι : Type*} (s : Finset ι) {f : ι → ℝ} (hf : ∀ i, 0 ≤ f i)
     (hs : Summable f) : ∏ i ∈ s, (1 + f i) ≤ exp (∑' i, f i) :=
   (prod_one_add_le_exp_sum s hf).trans (exp_le_exp.2 (hs.sum_le_tsum s fun i _ ↦ hf i))
+
+/-- The powers of `1 + 1 / n` up to the exponent `n` are at most `e`. -/
+lemma one_add_inv_pow_le_exp_of_le {m n : ℕ} (hmn : m ≤ n) : (1 + (n : ℝ)⁻¹) ^ m ≤ exp 1 :=
+  (pow_le_pow_right₀ (by simp) hmn).trans one_add_inv_pow_le_exp
 
 /-- A product of factors `1 - x i` with `x i ≤ 1` is at most `exp (-∑ i ∈ s, x i)`. -/
 theorem prod_one_sub_le_exp_neg_sum {ι : Type*} {s : Finset ι} {x : ι → ℝ}

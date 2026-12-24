@@ -141,6 +141,18 @@ lemma regret_add_one : M.regret H π s (K + 1) = M.regret H π s K +
 lemma expectedRegret_zero : M.expectedRegret H μ P X 0 = 0 := by
   simp [expectedRegret_def]
 
+/-- When there is only one action, the regret is zero. -/
+@[simp]
+lemma regret_of_subsingleton [Subsingleton 𝓐] : M.regret H π s K = 0 := by
+  let _ : Fintype 𝓐 := Fintype.ofFinite 𝓐
+  have h (k : ℕ) : (π k).toKernel (fun _ ↦ measurable_of_countable _) =
+      fun h ↦ Kernel.deterministic (M.optPolicy H h) (measurable_optPolicy h) := by
+    rw [Policy.toKernel_def]
+    funext h
+    congr 1
+    exact Subsingleton.elim _ _
+  simp only [regret_def, h, value_optPolicy, sub_self, sum_const_zero]
+
 /-! ### Bounds -/
 
 variable [Countable 𝓐]
